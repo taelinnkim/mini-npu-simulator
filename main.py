@@ -79,6 +79,20 @@ def normalize_label(label):
 
     return label_map.get(str(label).lower())
 
+def normalize_filter_labels(filter_group):
+    normalized_filters = {}
+
+    if not isinstance(filter_group, dict):
+        return normalized_filters
+
+    for key, matrix in filter_group.items():
+        normalized_label = normalize_label(key)
+
+        if normalized_label in ("Cross", "X"):
+            normalized_filters[normalized_label] = matrix
+
+    return normalized_filters
+
 def decide_label(score_cross, score_x, epsilon=1e-9):
     if abs(score_cross - score_x) < epsilon:
         return "UNDECIDED"
@@ -89,12 +103,22 @@ def decide_label(score_cross, score_x, epsilon=1e-9):
     return "X"
 
 def validate_matrix_size(matrix, expected_size):
+    if not isinstance(matrix, list):
+        return False
+
     if len(matrix) != expected_size:
         return False
 
     for row in matrix:
+        if not isinstance(row, list):
+            return False
+
         if len(row) != expected_size:
             return False
+
+        for value in row:
+            if not isinstance(value, (int, float)):
+                return False
 
     return True
 
@@ -240,11 +264,38 @@ def main():
                 print(f"FAIL - {reason}")
                 continue
 
+            if not isinstance(case_data, dict):
+                fail_count += 1
+                reason = "패턴 데이터 스키마 오류"
+                failed_cases.append(f"{case_name}: {reason}")
+                print(f"\n--- {case_name} ---")
+                print(f"FAIL - {reason}")
+                continue
+
             pattern = case_data.get("input")
             expected = normalize_label(case_data.get("expected"))
 
-            cross_filter = filters[filter_key].get("cross")
-            x_filter = filters[filter_key].get("x")
+            if expected not in ("Cross", "X"):
+                fail_count += 1
+                reason = "expected 라벨 오류"
+                failed_cases.append(f"{case_name}: {reason}")
+                print(f"\n--- {case_name} ---")
+                print(f"FAIL - {reason}")
+                continue
+
+            filter_group = filters.get(filter_key, {})
+            normalized_filters = normalize_filter_labels(filter_group)
+
+            if "Cross" not in normalized_filters or "X" not in normalized_filters:
+                fail_count += 1
+                reason = "필터 라벨/스키마 오류"
+                failed_cases.append(f"{case_name}: {reason}")
+                print(f"\n--- {case_name} ---")
+                print(f"FAIL - {reason}")
+                continue
+
+            cross_filter = normalized_filters["Cross"]
+            x_filter = normalized_filters["X"]
 
             expected_size = int(size)
 
@@ -308,7 +359,7 @@ def main():
         # 여기서 for 반복문 종료
       
         print_performance_analysis(filters, patterns)
-        
+
         print("\n[결과 요약]")
         print(f"총 테스트: {total_count}개")
         print(f"통과: {pass_count}개")
